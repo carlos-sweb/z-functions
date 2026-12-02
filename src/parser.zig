@@ -261,9 +261,9 @@ pub const Parser = struct {
         const start = parser.current.start;
         // Params never allow yield/await; the body does per the method's
         // generator/async-ness.
-        const saved_flags = setBodyFlags(parser, false, false);
+        const saved_flags = setBodyFlags(self, parser, false, false);
         parser.new_target_allowed = true;
-        defer restoreBodyFlags(parser, saved_flags);
+        defer restoreBodyFlags(self, parser, saved_flags);
         const params = try self.parseParams(parser);
         switch (kind) {
             .get => if (params.items.len != 0 or params.rest != null) return ParseError.GetterCannotHaveParameters,
@@ -340,9 +340,10 @@ pub const Parser = struct {
             // method-FunctionNode so evaluation reuses the method machinery.
             if (is_static and parser.current.type == .punct_lbrace) {
                 const blk_start = parser.current.start;
-                const saved_flags = setBodyFlags(parser, false, false);
+                const saved_flags = setBodyFlags(self, parser, false, false);
                 parser.new_target_allowed = true;
-                defer restoreBodyFlags(parser, saved_flags);
+                self.stmt_parser.await_binding_disallowed = true;
+                defer restoreBodyFlags(self, parser, saved_flags);
                 const body_stmt = try self.stmt_parser.parseBlockStatement();
                 const fnode = try self.arena.create(ast.FunctionNode);
                 fnode.* = .{
@@ -409,9 +410,9 @@ pub const Parser = struct {
                 var value: ?*zparser.Node = null;
                 if (parser.current.type == .punct_assign) {
                     try parser.advance();
-                    const saved_flags = setBodyFlags(parser, false, false);
+                    const saved_flags = setBodyFlags(self, parser, false, false);
                     parser.new_target_allowed = true;
-                    defer restoreBodyFlags(parser, saved_flags);
+                    defer restoreBodyFlags(self, parser, saved_flags);
                     value = try parser.parseAssignmentExpression();
                 }
                 // Field declarations end with ';' or ASI; consuming an
@@ -472,8 +473,8 @@ fn arrowFunctionHook(ctx: *anyopaque, parser: *zparser.Parser) zparser.ParseErro
     }
     // Params never allow yield/await; an async arrow's body allows await
     // (arrows are never generators and inherit enclosing new.target).
-    const saved_flags = setBodyFlags(parser, false, false);
-    defer restoreBodyFlags(parser, saved_flags);
+    const saved_flags = setBodyFlags(self, parser, false, false);
+    defer restoreBodyFlags(self, parser, saved_flags);
     var params: ast.Params = undefined;
     if (parser.current.type == .punct_lparen) {
         params = self.parseParams(parser) catch |err| {
@@ -520,22 +521,29 @@ fn parseFunctionFlags(parser: *zparser.Parser) zparser.ParseError!struct { is_as
     return .{ .is_async = is_async, .is_generator = is_generator };
 }
 
-const SavedFlags = struct { y: bool, a: bool, nt: bool };
+const SavedFlags = struct { y: bool, a: bool, nt: bool, abd: bool };
 
 /// yield/await are grammatical strictly per-body: parameters never allow
 /// them, and a nested non-generator/non-async body turns them back off.
 /// Returns the previous flags for the caller's defer-restore.
-fn setBodyFlags(parser: *zparser.Parser, is_generator: bool, is_async: bool) SavedFlags {
-    const saved: SavedFlags = .{ .y = parser.yield_allowed, .a = parser.await_allowed, .nt = parser.new_target_allowed };
+fn setBodyFlags(self: *Parser, parser: *zparser.Parser, is_generator: bool, is_async: bool) SavedFlags {
+    const saved: SavedFlags = .{
+        .y = parser.yield_allowed,
+        .a = parser.await_allowed,
+        .nt = parser.new_target_allowed,
+        .abd = self.stmt_parser.await_binding_disallowed,
+    };
     parser.yield_allowed = is_generator;
     parser.await_allowed = is_async;
+    self.stmt_parser.await_binding_disallowed = false;
     return saved;
 }
 
-fn restoreBodyFlags(parser: *zparser.Parser, saved: SavedFlags) void {
+fn restoreBodyFlags(self: *Parser, parser: *zparser.Parser, saved: SavedFlags) void {
     parser.yield_allowed = saved.y;
     parser.await_allowed = saved.a;
     parser.new_target_allowed = saved.nt;
+    self.stmt_parser.await_binding_disallowed = saved.abd;
 }
 
 fn functionExpressionHook(ctx: *anyopaque, parser: *zparser.Parser) zparser.ParseError!zparser.FunctionHookResult {
@@ -550,9 +558,9 @@ fn functionExpressionHook(ctx: *anyopaque, parser: *zparser.Parser) zparser.Pars
         };
         name = binding.name;
     }
-    const saved_params = setBodyFlags(parser, false, false);
+    const saved_params = setBodyFlags(self, parser, false, false);
     parser.new_target_allowed = true;
-    defer restoreBodyFlags(parser, saved_params);
+    defer restoreBodyFlags(self, parser, saved_params);
     const params = self.parseParams(parser) catch |err| {
         self.last_error = err;
         return zparser.ParseError.UnexpectedToken;
@@ -581,9 +589,9 @@ fn methodHook(ctx: *anyopaque, parser: *zparser.Parser, kind: zparser.MethodKind
     const start = parser.current.start;
     // Params never allow yield/await; the body does, per the method's
     // own generator/async-ness.
-    const saved_flags = setBodyFlags(parser, false, false);
+    const saved_flags = setBodyFlags(self, parser, false, false);
     parser.new_target_allowed = true;
-    defer restoreBodyFlags(parser, saved_flags);
+    defer restoreBodyFlags(self, parser, saved_flags);
     const params = self.parseParams(parser) catch |err| {
         self.last_error = err;
         return zparser.ParseError.UnexpectedToken;
@@ -650,9 +658,9 @@ fn functionDeclarationHook(ctx: *anyopaque, parser: *zparser.Parser) zstatements
         return zstatements.ParseError.UnexpectedToken;
     }
     const binding = try self.stmt_parser.parseBindingName(); // zstatements-typed already, try normal
-    const saved = setBodyFlags(parser, false, false);
+    const saved = setBodyFlags(self, parser, false, false);
     parser.new_target_allowed = true;
-    defer restoreBodyFlags(parser, saved);
+    defer restoreBodyFlags(self, parser, saved);
     const params = self.parseParams(parser) catch |err| {
         self.last_error = err;
         return zstatements.ParseError.UnexpectedToken;

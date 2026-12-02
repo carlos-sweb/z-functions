@@ -2,6 +2,7 @@ const std = @import("std");
 const testing = std.testing;
 const zfunctions = @import("zfunctions");
 const zparser = @import("zparser");
+const zstatements = @import("zstatements");
 const helpers = @import("helpers.zig");
 
 test "a function expression nested deep inside another expression" {
@@ -40,4 +41,47 @@ test "curried arrows nest and right-associate naturally" {
             try testing.expectEqualStrings("b", inner.params.items[0].pattern.identifier.name);
         }
     }.check);
+}
+
+test "async function and class static block with using / await using" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // Valid async function with await using + for (await using of of [])
+    {
+        const p = try zfunctions.Parser.init(arena,
+            \\async function f() {
+            \\  await using x = null;
+            \\  for (await using of of []) {}
+            \\}
+        );
+        const prog = try p.parseProgram();
+        const fn_node = zfunctions.asFunctionNode(prog[0].data.function_declaration);
+        const stmts = fn_node.body.block.data.block;
+        try testing.expectEqual(zstatements.VariableKind.await_using, stmts[0].data.variable.kind);
+        try testing.expectEqual(zstatements.VariableKind.await_using, stmts[1].data.for_stmt.head.for_of.binding.declared.kind);
+    }
+
+    // Valid: nested non-async arrow inside class static block allows `using await = null;`
+    {
+        const p = try zfunctions.Parser.init(arena, "class C { static { (() => { using await = null; }); } }");
+        _ = try p.parseProgram();
+    }
+
+    // Invalid: direct `using await = null;` inside class static block
+    {
+        const p = try zfunctions.Parser.init(arena, "class C { static { using await = null; } }");
+        if (p.parseProgram()) |_| {
+            return error.TestUnexpectedResult;
+        } else |_| {}
+    }
+
+    // Invalid: `await using` inside non-async function nested inside async function
+    {
+        const p = try zfunctions.Parser.init(arena, "async function f() { function g() { await using x = null; } }");
+        if (p.parseProgram()) |_| {
+            return error.TestUnexpectedResult;
+        } else |_| {}
+    }
 }
