@@ -1,6 +1,6 @@
 .{
     .name = .zfunctions,
-    .version = "0.2.5",
+    .version = "0.2.6",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0xa7444485afc81fbc,
     .description = "ECMAScript functions/arrow-functions parser (ECMA-262 section 15, narrowed) in Zig",
@@ -14,12 +14,12 @@
     },
     .dependencies = .{
         .zstatements = .{
-            .url = "https://github.com/carlos-sweb/z-statements/archive/refs/tags/v0.2.5.tar.gz",
-            .hash = "zstatements-0.2.5-E_kRv6IhAgDkMS9PsxvmerjXHqU6MMpCGVBWPIutko3_",
+            .url = "https://github.com/carlos-sweb/z-statements/archive/refs/tags/v0.2.6.tar.gz",
+            .hash = "zstatements-0.2.6-E_kRv6IhAgCo6GFF_PlctKpCh_7vOHV2qxgtlZbHDkj5",
         },
         .zregex = .{
-            .url = "https://github.com/carlos-sweb/z-regex/archive/refs/tags/v0.9.3.tar.gz",
-            .hash = "zregex-0.9.3-c2ExG1MiuAAYLb9fJG2U1jm-Mip8L32kTkqz2-hHtn6L",
+            .url = "https://github.com/carlos-sweb/z-regex/archive/refs/tags/v0.9.4.tar.gz",
+            .hash = "zregex-0.9.4-c2ExG0e4uABHtDNCzR-46-iyGM2Dv8PXfKY6jXxE_6Yn",
         },
     },
 }
