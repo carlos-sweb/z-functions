@@ -231,3 +231,29 @@ test "static block allows function/generator expressions named await" {
         zfunctions.ParseError.UnexpectedToken,
     );
 }
+
+test "class fields named get/set followed by generator method via ASI" {
+    try helpers.parseAndCheck(
+        \\class A {
+        \\  get
+        \\  *a() {}
+        \\  static set
+        \\  *b() {}
+        \\}
+    , {}, struct {
+        fn check(_: void, stmt: *zstatements.Statement) !void {
+            const cnode = zfunctions.asClassNode(stmt.data.class_declaration);
+            try testing.expectEqual(@as(usize, 4), cnode.elements.len);
+            try testing.expectEqual(zfunctions.ClassElementKind.field, cnode.elements[0].kind);
+            try testing.expectEqualStrings("get", cnode.elements[0].key.ident);
+            try testing.expect(!cnode.elements[0].is_static);
+            try testing.expectEqual(zfunctions.ClassElementKind.method, cnode.elements[1].kind);
+            try testing.expect(cnode.elements[1].function.?.is_generator);
+            try testing.expectEqual(zfunctions.ClassElementKind.field, cnode.elements[2].kind);
+            try testing.expectEqualStrings("set", cnode.elements[2].key.ident);
+            try testing.expect(cnode.elements[2].is_static);
+            try testing.expectEqual(zfunctions.ClassElementKind.method, cnode.elements[3].kind);
+            try testing.expect(cnode.elements[3].function.?.is_generator);
+        }
+    }.check);
+}

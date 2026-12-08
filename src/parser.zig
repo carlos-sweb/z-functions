@@ -386,7 +386,8 @@ pub const Parser = struct {
                     .set
                 else
                     null;
-                if (acc != null and !modifierIsElementName(try parser.peekNextType())) {
+                const next_t = try parser.peekNextType();
+                if (acc != null and next_t != .punct_star and !modifierIsElementName(next_t)) {
                     kind = acc.?;
                     try parser.advance();
                 }
@@ -443,7 +444,7 @@ pub const Parser = struct {
             try elements.append(self.arena, .{ .kind = kind, .key = key, .is_static = is_static, .function = fnode });
         }
         const end = parser.current.end;
-        try parser.advance(); // '}'
+        try parser.advanceWithContext(if (require_name) .regex_allowed else .div_allowed); // '}'
 
         const cnode = try self.arena.create(ast.ClassNode);
         cnode.* = .{
@@ -573,7 +574,7 @@ fn functionExpressionHook(ctx: *anyopaque, parser: *zparser.Parser) zparser.Pars
     };
     parser.yield_allowed = flags.is_generator;
     parser.await_allowed = flags.is_async;
-    const body_stmt = self.stmt_parser.parseBlockStatement() catch |err| {
+    const body_stmt = self.stmt_parser.parseBlockStatementWithContext(.div_allowed) catch |err| {
         self.last_error = err;
         return zparser.ParseError.UnexpectedToken;
     };

@@ -37,3 +37,21 @@ test "IIFE: call right after a function expression" {
         }
     }.check);
 }
+
+test "division operator immediately after function and class expressions" {
+    try helpers.parseExprAndCheck("function(){ return 1; } / {}", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .binary);
+            try testing.expectEqual(zparser.BinaryOp.div, node.data.binary.op);
+            try testing.expect(node.data.binary.left.data == .function_like);
+            try testing.expect(node.data.binary.right.data == .object_literal);
+        }
+    }.check);
+    try helpers.parseExprAndCheck("class {} / 2", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .binary);
+            try testing.expectEqual(zparser.BinaryOp.div, node.data.binary.op);
+            try testing.expect(node.data.binary.left.data == .class_like);
+        }
+    }.check);
+}
