@@ -88,6 +88,10 @@ pub const Parser = struct {
         self.stmt_parser.setStackLimit(limit);
     }
 
+    pub fn setModuleMode(self: *Parser, is_module: bool) void {
+        self.stmt_parser.setModuleMode(is_module);
+    }
+
     // ===== Entry points =====
 
     /// Parses the remaining source as a program and returns arena-owned statements.
