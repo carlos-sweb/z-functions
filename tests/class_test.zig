@@ -211,3 +211,23 @@ test "async context in class computed property names and BigInt class member key
         }
     }.check);
 }
+
+test "static block allows function/generator expressions named await" {
+    try helpers.parseAndCheck(
+        \\class C {
+        \\  static {
+        \\    (function await(await) {});
+        \\    (function* await(await) {});
+        \\  }
+        \\}
+    , {}, struct {
+        fn check(_: void, stmt: *zstatements.Statement) !void {
+            const cnode = zfunctions.asClassNode(stmt.data.class_declaration);
+            try testing.expectEqual(@as(usize, 1), cnode.elements.len);
+        }
+    }.check);
+    try helpers.expectParseError(
+        "class C { static { (async function await() {}); } }",
+        zfunctions.ParseError.UnexpectedToken,
+    );
+}

@@ -554,17 +554,19 @@ fn functionExpressionHook(ctx: *anyopaque, parser: *zparser.Parser) zparser.Pars
     const self = selfFromCtx(ctx);
     const start = parser.current.start;
     const flags = try parseFunctionFlags(parser);
+    const saved_params = setBodyFlags(self, parser, false, false);
+    parser.new_target_allowed = true;
+    defer restoreBodyFlags(self, parser, saved_params);
     var name: ?[]const u8 = null;
     if (parser.current.type == .identifier) {
+        self.stmt_parser.await_binding_disallowed = flags.is_async;
         const binding = self.stmt_parser.parseBindingName() catch |err| {
             self.last_error = err;
             return zparser.ParseError.UnexpectedToken;
         };
+        self.stmt_parser.await_binding_disallowed = false;
         name = binding.name;
     }
-    const saved_params = setBodyFlags(self, parser, false, false);
-    parser.new_target_allowed = true;
-    defer restoreBodyFlags(self, parser, saved_params);
     const params = self.parseParams(parser) catch |err| {
         self.last_error = err;
         return zparser.ParseError.UnexpectedToken;
