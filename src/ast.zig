@@ -91,6 +91,8 @@ pub const ClassElement = struct {
     /// A field's initializer expression; null = no initializer (undefined).
     /// Always null for methods/accessors/static blocks.
     value: ?*zparser.Node = null,
+    /// Stage 3 decorators attached to this class element, in source order.
+    decorators: []const *zparser.Node = &.{},
 };
 
 /// Arena-owned class syntax; `start` and `end` are byte offsets in the source.
@@ -104,6 +106,8 @@ pub const ClassNode = struct {
     /// mixin(A)` is legal); runtime demands a constructable function.
     superclass: ?*zparser.Node,
     elements: []const ClassElement,
+    /// Stage 3 decorators attached to this class, in source order.
+    decorators: []const *zparser.Node = &.{},
 };
 
 /// Recovers a typed ClassNode from the opaque pointer stored in either

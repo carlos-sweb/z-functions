@@ -302,7 +302,11 @@ pub const Parser = struct {
     /// LeftHandSideExpression) -- it naturally stops at the body's `{`.
     fn parseClass(self: *Parser, parser: *zparser.Parser, require_name: bool) ParseError!*ast.ClassNode {
         const start = parser.current.start;
-        try parser.advance(); // 'class'
+        var class_decorators: std.ArrayList(*zparser.Node) = .empty;
+        while (parser.current.type == .punct_at) {
+            try class_decorators.append(self.arena, try parser.parseDecorator());
+        }
+        _ = try parser.expect(.keyword_class); // 'class'
 
         var name: ?[]const u8 = null;
         if (parser.current.type == .identifier) {
@@ -327,6 +331,14 @@ pub const Parser = struct {
                 continue;
             }
 
+            var elem_decorators: std.ArrayList(*zparser.Node) = .empty;
+            while (parser.current.type == .punct_at) {
+                try elem_decorators.append(self.arena, try parser.parseDecorator());
+            }
+            if (elem_decorators.items.len > 0 and (parser.current.type == .punct_semi or parser.current.type == .punct_rbrace)) {
+                return ParseError.UnexpectedToken;
+            }
+
             // Contextual modifiers: each stays an element NAME when what
             // follows says so (`static() {}`, `static = 1`, `get;` --
             // see modifierIsElementName).
@@ -343,6 +355,7 @@ pub const Parser = struct {
             // class-definition time. Wrapped in a synthetic parameterless
             // method-FunctionNode so evaluation reuses the method machinery.
             if (is_static and parser.current.type == .punct_lbrace) {
+                if (elem_decorators.items.len > 0) return ParseError.UnexpectedToken;
                 const blk_start = parser.current.start;
                 const saved_flags = setBodyFlags(self, parser, false, false);
                 parser.new_target_allowed = true;
@@ -424,7 +437,14 @@ pub const Parser = struct {
                 // optional ';' and letting anything else start the next
                 // element is (documented) permissive about the line break.
                 if (parser.current.type == .punct_semi) try parser.advance();
-                try elements.append(self.arena, .{ .kind = .field, .key = key, .is_static = is_static, .function = null, .value = value });
+                try elements.append(self.arena, .{
+                    .kind = .field,
+                    .key = key,
+                    .is_static = is_static,
+                    .function = null,
+                    .value = value,
+                    .decorators = try elem_decorators.toOwnedSlice(self.arena),
+                });
                 continue;
             }
 
@@ -433,6 +453,7 @@ pub const Parser = struct {
                 if (std.mem.eql(u8, n, "#constructor")) return ParseError.UnexpectedToken;
                 if (!is_static and std.mem.eql(u8, n, "constructor")) {
                     // (A *static* method named constructor is legal, per spec.)
+                    if (elem_decorators.items.len > 0) return ParseError.UnexpectedToken;
                     if (kind != .method or is_generator or is_async) return ParseError.ConstructorCannotBeAccessor;
                     if (seen_constructor) return ParseError.DuplicateConstructor;
                     seen_constructor = true;
@@ -441,7 +462,13 @@ pub const Parser = struct {
 
             const method_name = key_name orelse "";
             const fnode = try self.parseClassMethodBody(parser, kind, method_name, is_generator, is_async);
-            try elements.append(self.arena, .{ .kind = kind, .key = key, .is_static = is_static, .function = fnode });
+            try elements.append(self.arena, .{
+                .kind = kind,
+                .key = key,
+                .is_static = is_static,
+                .function = fnode,
+                .decorators = try elem_decorators.toOwnedSlice(self.arena),
+            });
         }
         const end = parser.current.end;
         try parser.advanceWithContext(if (require_name) .regex_allowed else .div_allowed); // '}'
@@ -453,6 +480,7 @@ pub const Parser = struct {
             .name = name,
             .superclass = superclass,
             .elements = try elements.toOwnedSlice(self.arena),
+            .decorators = try class_decorators.toOwnedSlice(self.arena),
         };
         return cnode;
     }

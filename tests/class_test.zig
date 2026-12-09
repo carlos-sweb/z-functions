@@ -257,3 +257,40 @@ test "class fields named get/set followed by generator method via ASI" {
         }
     }.check);
 }
+
+test "Stage 3 class and class element decorators" {
+    try helpers.parseAndCheck(
+        \\@a
+        \\@ns.b
+        \\@c(1)
+        \\@(d)
+        \\class C {
+        \\  @m1
+        \\  @m2()
+        \\  method() {}
+        \\  @f1
+        \\  static field = 1;
+        \\}
+    , {}, struct {
+        fn check(_: void, stmt: *zstatements.Statement) !void {
+            const cnode = zfunctions.asClassNode(stmt.data.class_declaration);
+            try testing.expectEqual(@as(usize, 4), cnode.decorators.len);
+            try testing.expectEqual(@as(usize, 2), cnode.elements.len);
+            try testing.expectEqual(@as(usize, 2), cnode.elements[0].decorators.len);
+            try testing.expectEqual(@as(usize, 1), cnode.elements[1].decorators.len);
+        }
+    }.check);
+
+    try helpers.parseExprAndCheck("@C.#priv class {}", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            const cnode = zfunctions.asClassNode(node.data.class_like);
+            try testing.expectEqual(@as(usize, 1), cnode.decorators.len);
+            try testing.expect(cnode.decorators[0].data == .member);
+        }
+    }.check);
+
+    try helpers.expectParseError("class C { @dec constructor() {} }", zfunctions.ParseError.UnexpectedToken);
+    try helpers.expectParseError("class C { @dec static {} }", zfunctions.ParseError.UnexpectedToken);
+    try helpers.expectParseError("class C { @dec ; }", zfunctions.ParseError.UnexpectedToken);
+    try helpers.expectParseError("@dec function f() {}", zfunctions.ParseError.UnexpectedToken);
+}
